@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>嘉義國中段考儀表板</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 使用 Inter 字體作為基礎，並確保中文字體能正常顯示 */
+        body {
+            font-family: 'Inter', 'Noto Sans TC', sans-serif;
+            background-color: #f1f5f9; /* 淺藍灰色背景 */
+        }
+        .subject-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.06);
+        }
+        .subject-button.active {
+            background-color: #1e40af; /* 深藍色 */
+            color: white;
+            border-color: #1e40af;
+        }
+        .clickable-subject {
+            cursor: pointer;
+            transition: color 0.15s ease-in-out;
+            font-weight: 600;
+        }
+        .clickable-subject:hover {
+            color: #1d4ed8; /* 藍色 */
+            text-decoration: underline;
+        }
+        /* 針對小螢幕調整表格顯示 */
+        @media (max-width: 768px) {
+            .table-responsive {
+                overflow-x: auto;
+            }
+            .table-responsive table {
+                min-width: 600px;
+            }
+        }
+        /* 儀表板卡片樣式 */
+        .dashboard-card {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 1rem;
+            border-radius: 0.75rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1);
+        }
+        .attendance-input {
+            width: 100%;
+            padding: 0.5rem;
+            text-align: center;
+            border-radius: 0.5rem;
+            font-size: 1.25rem;
+            font-weight: bold;
+            border: 2px solid #e5e7eb;
+            transition: border-color 0.15s;
+        }
+        .attendance-input:focus {
+            border-color: #3b82f6;
+            outline: none;
+        }
+    </style>
+</head>
+<body>
+
+<div id="app" class="p-4 md:p-8">
+    <!-- Header -->
+    <header class="text-center mb-8 bg-white p-6 rounded-xl shadow-lg">
+        <h1 class="text-3xl font-extrabold text-gray-800">嘉義國中 114-1 第一次段考儀表板</h1>
+        <p class="text-lg text-blue-600 mt-2">點選科目查看考試範圍與時程詳情</p>
+    </header>
+
+    <!-- NEW: 考場監控面板 (Control & Status Panel) -->
+    <div class="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6 mb-8">
+        <!-- 1. 當前時間 -->
+        <div id="time-card" class="dashboard-card bg-indigo-600 text-white col-span-2 lg:col-span-1">
+            <p class="text-sm font-light opacity-80">目前時間</p>
+            <p id="current-time" class="text-3xl font-extrabold mt-1">--:--:--</p>
+            <p id="current-date" class="text-xs font-light opacity-80 mt-1"></p>
+        </div>
+
+        <!-- 2. 正在進行考試科目 -->
+        <div id="exam-status-card" class="dashboard-card col-span-2 lg:col-span-2 text-white bg-blue-600">
+            <p class="text-sm font-light opacity-80">當前狀態</p>
+            <p id="exam-status" class="text-xl md:text-2xl font-extrabold text-center mt-1">載入中...</p>
+            <p id="exam-subject" class="text-sm font-medium opacity-90 mt-1"></p>
+        </div>
+
+        <!-- 3. 應到人數 -->
+        <div class="dashboard-card bg-yellow-100 text-gray-800">
+            <label for="required-count" class="text-sm font-medium mb-1">應到人數</label>
+            <input type="number" id="required-count" class="attendance-input bg-yellow-50" value="0" min="0" oninput="calculateAttendance()">
+        </div>
+
+        <!-- 4. 實到人數 -->
+        <div class="dashboard-card bg-green-100 text-gray-800">
+            <label for="actual-count" class="text-sm font-medium mb-1">實到人數</label>
+            <input type="number" id="actual-count" class="attendance-input bg-green-50" value="0" min="0" oninput="calculateAttendance()">
+        </div>
+
+        <!-- 5. 未到人數 (計算) -->
+        <div id="absence-card" class="dashboard-card bg-red-50 text-red-700">
+            <p class="text-sm font-medium mb-1">未到人數</p>
+            <p id="absence-count" class="text-3xl font-extrabold">0</p>
+        </div>
+        
+        <!-- 6. 備註欄位 (新增) -->
+        <div class="dashboard-card bg-white border border-gray-200 col-span-3 md:col-span-3 lg:col-span-6">
+            <label for="remarks" class="text-sm font-medium mb-1 text-gray-700">監考備註</label>
+            <textarea id="remarks" class="w-full mt-1 p-2 border border-gray-300 rounded-lg text-sm" rows="1" placeholder="例如：學生請假、提早收卷等狀況..."></textarea>
+        </div>
+    </div>
+    <!-- END: Control & Status Panel -->
+
+    <div class="flex flex-col lg:flex-row gap-6">
+
+        <!-- 1. 科目篩選器 (Filter Panel) -->
+        <div class="lg:w-1/4">
+            <div class="bg-white p-6 rounded-xl shadow-lg sticky top-8">
+                <h2 class="text-xl font-bold mb-4 text-gray-700 border-b pb-2">科目篩選</h2>
+                <div id="subject-filters" class="flex flex-wrap gap-2">
+                    <!-- Subject buttons will be rendered here -->
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. 儀表板內容 (Main Content Area) -->
+        <div class="lg:w-3/4 flex flex-col gap-6">
+
+            <!-- 考試範圍詳情 (Scope Detail Panel) -->
+            <div class="bg-white p-6 rounded-xl shadow-lg transition-all duration-300 ease-in-out" id="scope-detail-card">
+                <h2 class="text-2xl font-bold mb-4 text-blue-700">考試範圍詳情</h2>
+                <div id="scope-detail-content">
+                    <!-- Detail content will be rendered here -->
+                    <p class="text-gray-500">請點選左側或下方的科目名稱以查看詳細範圍。</p>
+                </div>
+            </div>
+
+            <!-- 考試時程表 (Schedule Table) -->
+            <div class="bg-white p-6 rounded-xl shadow-lg">
+                <h2 class="text-2xl font-bold mb-4 text-gray-700">全校考試時程總覽</h2>
+                <div class="table-responsive">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-blue-500 text-white">
+                                <th class="p-3 border-b-2 border-blue-400 rounded-tl-lg">日期</th>
+                                <th class="p-3 border-b-2 border-blue-400">時間</th>
+                                <th class="p-3 border-b-2 border-blue-400">節次</th>
+                                <th class="p-3 border-b-2 border-blue-400">一年級</th>
+                                <th class="p-3 border-b-2 border-blue-400 rounded-tr-lg">二/三年級</th>
+                            </tr>
+                        </thead>
+                        <tbody id="schedule-table-body">
+                            <!-- Schedule data will be rendered here -->
+                        </tbody>
+                    </table>
+                </div>
+                <p class="text-xs text-gray-500 mt-4">* 點選表格中的科目名稱可篩選詳細範圍。</p>
+            </div>
+
+        </div>
+
+    </div>
+</div>
+
+<script type="module">
+    // 考試數據整合自上傳的日程表與範圍表
+    const RAW_EXAM_DATA = [
+        // 核心科目 (Core Subjects)
+        { subject: '國文', grade: '一年級', date: '10/16(四)', time: '10:00-10:55', section: '三', scope: 'L1~L3(L2閱讀)、語一、自學一、文史第一篇單元1~3', category: '核心' },
+        { subject: '國文', grade: '二年級', date: '10/16(四)', time: '10:00-10:55', section: '三', scope: 'L1~L3 (L3閱讀)、語一、每日一文1~5回', category: '核心' },
+        { subject: '國文', grade: '三年級', date: '10/16(四)', time: '10:00-10:55', section: '三', scope: 'L1~L3 (L3閱讀)、自學一(閱讀)', category: '核心' },
+
+        { subject: '英語', grade: '一年級', date: '10/15(二)', time: '14:20-15:05', section: '六', scope: 'Starter~Review 1', category: '核心' },
+        { subject: '英語', grade: '二年級', date: '10/16(四)', time: '14:20-15:05', section: '六', scope: 'L1~L2 + Review1', category: '核心' },
+        { subject: '英語', grade: '三年級', date: '10/16(四)', time: '14:20-15:05', section: '六', scope: 'L1~Review 1', category: '核心' },
+
+        { subject: '數學', grade: '一年級', date: '10/15(二)', time: '10:00-10:55', section: '三', scope: '1-1~1-4', category: '核心' },
+        { subject: '數學', grade: '二年級', date: '10/15(二)', time: '10:00-10:55', section: '三', scope: '1-1~2-1', category: '核心' },
+        { subject: '數學', grade: '三年級', date: '10/15(二)', time: '10:00-10:55', section: '三', scope: '1-1~1-3', category: '核心' },
+
+        // 自然科目 (Science)
+        { subject: '生物', grade: '一年級', date: '10/16(四)', time: '08:20-09:05', section: '一', scope: '1-1到2-2', category: '自然' },
+        { subject: '理化', grade: '二年級', date: '10/16(四)', time: '08:20-09:05', section: '一', scope: '進入實驗室~第二章', category: '自然' },
+        { subject: '理化', grade: '三年級', date: '10/16(四)', time: '08:20-09:05', section: '一', scope: '1-1~2-1', category: '自然' },
+        { subject: '地球科學', grade: '三年級', date: '10/16(四)', time: '11:05-11:50', section: '四', scope: '第五章', category: '自然' },
+
+        // 社會科目 (Social Studies)
+        { subject: '地理', grade: '一年級', date: '10/15(二)', time: '15:15-16:00', section: '七', scope: 'L1~L2', category: '社會' },
+        { subject: '地理', grade: '二年級', date: '10/15(二)', time: '15:15-16:00', section: '七', scope: 'L1~L2', category: '社會' },
+        { subject: '地理', grade: '三年級', date: '10/16(四)', time: '15:15-16:00', section: '七', scope: 'L1~L2', category: '社會' },
+        { subject: '歷史', grade: '一年級', date: '10/16(四)', time: '14:20-15:05', section: '六', scope: 'L1~L2', category: '社會' },
+        { subject: '歷史', grade: '二年級', date: '10/15(二)', time: '14:20-15:05', section: '六', scope: 'L1~L2', category: '社會' },
+        { subject: '歷史', grade: '三年級', date: '10/15(二)', time: '14:20-15:05', section: '六', scope: 'L1~L2', category: '社會' },
+        { subject: '公民', grade: '一年級', date: '10/16(四)', time: '15:15-16:00', section: '七', scope: 'L1~L2', category: '社會' },
+        { subject: '公民', grade: '二年級', date: '10/15(二)', time: '15:15-16:00', section: '七', scope: 'L1~L2', category: '社會' },
+        { subject: '公民', grade: '三年級', date: '10/15(二)', time: '15:15-16:00', section: '七', scope: 'L1~L2', category: '社會' },
+
+        // 其他 (Other - 寫作)
+        { subject: '寫作', grade: '一年級', date: '10/15(二)', time: '08:20-09:05', section: '一', scope: '測驗 (不屬於課本範圍)', category: '其他' },
+        { subject: '寫作', grade: '二年級', date: '10/15(二)', time: '08:20-09:05', section: '一', scope: '測驗 (不屬於課本範圍)', category: '其他' },
+        { subject: '寫作', grade: '三年級', date: '10/15(二)', time: '08:20-09:05', section: '一', scope: '測驗 (不屬於課本範圍)', category: '其他' },
+    ];
+
+    // 從所有數據中提取獨特的科目名稱
+    const uniqueSubjects = [...new Set(RAW_EXAM_DATA.map(item => item.subject))].sort((a, b) => {
+        const order = ['國文', '英語', '數學', '生物', '理化', '地球科學', '歷史', '地理', '公民', '寫作'];
+        return order.indexOf(a) - order.indexOf(b);
+    });
+
+    let selectedSubject = null; // 當前選擇的科目
+
+    // 獲取 DOM 元素
+    const subjectFiltersEl = document.getElementById('subject-filters');
+    const scheduleTableBodyEl = document.getElementById('schedule-table-body');
+    const scopeDetailContentEl = document.getElementById('scope-detail-content');
+    const scopeDetailCardEl = document.getElementById('scope-detail-card');
+
+    // 新增的監控面板元素
+    const currentTimeEl = document.getElementById('current-time');
+    const currentDateEl = document.getElementById('current-date');
+    const examStatusEl = document.getElementById('exam-status');
+    const examSubjectEl = document.getElementById('exam-subject');
+    const examStatusCardEl = document.getElementById('exam-status-card');
+    const requiredCountEl = document.getElementById('required-count');
+    const actualCountEl = document.getElementById('actual-count');
+    const absenceCountEl = document.getElementById('absence-count');
+
+
+    /**
+     * 處理科目點擊事件
+     * @param {string|null} subject - 選擇的科目名稱，null 表示所有科目
+     */
+    function handleSubjectClick(subject) {
+        selectedSubject = subject;
+        renderSubjectButtons(); // 更新按鈕樣式
+        renderScopeDetail();    // 渲染詳細範圍
+        
+        // 滾動到詳細資訊卡片 (適用於手機查看)
+        if (window.innerWidth < 1024) {
+             scopeDetailCardEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+    }
+
+    /**
+     * 渲染科目篩選按鈕
+     */
+    function renderSubjectButtons() {
+        let html = `<button class="subject-button transition duration-150 ease-in-out px-4 py-2 text-sm font-medium rounded-full border border-gray-300 shadow-sm
+                    ${selectedSubject === null ? 'active' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}"
+                    onclick="handleSubjectClick(null)">
+                        所有科目
+                    </button>`;
+
+        uniqueSubjects.forEach(subject => {
+            html += `<button class="subject-button transition duration-150 ease-in-out px-4 py-2 text-sm font-medium rounded-full border border-gray-300 shadow-sm
+                    ${selectedSubject === subject ? 'active' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}"
+                    onclick="handleSubjectClick('${subject}')">
+                        ${subject}
+                    </button>`;
+        });
+        subjectFiltersEl.innerHTML = html;
+    }
+
+    /**
+     * 渲染詳細考試範圍面板
+     */
+    function renderScopeDetail() {
+        if (selectedSubject === null) {
+            scopeDetailContentEl.innerHTML = `
+                <p class="text-gray-600">目前顯示**所有科目**的考試日程。</p>
+                <p class="mt-2 text-md font-medium text-blue-500">請點選科目按鈕或時程表中的考科名稱，查看個別科目的考試範圍。</p>
+            `;
+            return;
+        }
+
+        const filteredData = RAW_EXAM_DATA.filter(item => item.subject === selectedSubject);
+
+        let html = `
+            <h3 class="text-xl font-semibold mb-3 text-gray-800">${selectedSubject} 考試範圍 (所有年級)</h3>
+            <div class="space-y-4">
+        `;
+
+        filteredData.forEach(item => {
+            html += `
+                <div class="p-4 bg-blue-50 border-l-4 border-blue-500 rounded-lg shadow-sm">
+                    <p class="font-bold text-lg text-blue-700">${item.grade} - ${item.subject} (${item.category})</p>
+                    <p class="text-gray-800 mt-1">**考試範圍：** <span class="font-medium">${item.scope}</span></p>
+                    <p class="text-sm text-gray-600 mt-0.5">**考試時間：** ${item.date} (${item.time}，第${item.section}節)</p>
+                </div>
+            `;
+        });
+
+        html += '</div>';
+        scopeDetailContentEl.innerHTML = html;
+    }
+
+    // 將時程表中的多個科目分解成單獨的行，並加入時區判斷邏輯
+    const SCHEDULE_MAP = [
+        // 格式: { dateDay: 15/16, start: 'HH:MM', end: 'HH:MM', g1: '科目', g23: '科目', note: '' }
+        // 10/15 (二)
+        { dateDay: 15, start: '08:20', end: '09:05', g1: '寫作', g23: '寫作', section: '一' },
+        { dateDay: 15, start: '09:15', end: '09:50', g1: '自修', g23: '自修', section: '二' },
+        { dateDay: 15, start: '10:00', end: '10:55', g1: '數學', g23: '數學', section: '三', note: '(55分鐘)' },
+        { dateDay: 15, start: '11:05', end: '11:50', g1: '自修', g23: '自修', section: '四' },
+        // 午休/休息時間: 11:50-13:25
+        { dateDay: 15, start: '13:25', end: '14:10', g1: '自修', g23: '自修', section: '五' },
+        { dateDay: 15, start: '14:20', end: '15:05', g1: '英語', g23: '歷史', section: '六' },
+        { dateDay: 15, start: '15:15', end: '16:00', g1: '地理', g23: '公民', section: '七' },
+        
+        // 10/16 (四)
+        { dateDay: 16, start: '08:20', end: '09:05', g1: '生物', g23: '理化', section: '一' },
+        { dateDay: 16, start: '09:15', end: '09:50', g1: '自修', g23: '自修', section: '二' },
+        { dateDay: 16, start: '10:00', end: '10:55', g1: '國文', g23: '國文', section: '三', note: '(55分鐘)' },
+        { dateDay: 16, start: '11:05', end: '11:50', g1: '自修', g23: '地科', section: '四' }, // 註: 地科(三) / 自修(一、二)
+        // 午休/休息時間: 11:50-13:25
+        { dateDay: 16, start: '13:25', end: '14:10', g1: '自修', g23: '自修', section: '五' },
+        { dateDay: 16, start: '14:20', end: '15:05', g1: '歷史', g23: '英語', section: '六' },
+        { dateDay: 16, start: '15:15', end: '16:00', g1: '公民', g23: '地理', section: '七' },
+    ];
+
+    /**
+     * 渲染主時程表
+     */
+    function renderScheduleTable() {
+        let html = '';
+        const dayMap = { 15: '10/15(三)', 16: '10/16(四)' };
+        SCHEDULE_MAP.forEach((item, index) => {
+            const isDayOne = item.dateDay === 15;
+            const rowClass = index % 2 === 0 ? 'bg-gray-50' : 'bg-white';
+
+            // 輔助函數：將科目名稱轉換為可點擊的元素，如果它是一個實際的考科
+            const renderSubjectCell = (subject) => {
+                // 檢查該科目是否有明確的考試範圍 (排除自修)
+                const isExamSubject = uniqueSubjects.includes(subject) && subject !== '自修';
+                
+                if (isExamSubject) {
+                    return `<span class="clickable-subject text-blue-600" onclick="handleSubjectClick('${subject}')">${subject}</span>`;
+                }
+                return `<span class="text-gray-500">${subject}</span>`;
+            };
+
+            const fullTime = `${item.start}-${item.end}`;
+
+            html += `
+                <tr class="${rowClass} border-t border-gray-200 hover:bg-blue-50 transition duration-150 ease-in-out">
+                    <td class="p-3 text-sm font-medium ${isDayOne ? 'text-indigo-600' : 'text-green-600'}">${dayMap[item.dateDay]}</td>
+                    <td class="p-3 text-sm text-gray-700">${fullTime}</td>
+                    <td class="p-3 text-sm text-gray-700">${item.section}</td>
+                    <td class="p-3 text-sm text-gray-800">${renderSubjectCell(item.g1)} ${item.note ? item.note : ''}</td>
+                    <td class="p-3 text-sm text-gray-800">${renderSubjectCell(item.g23)} ${item.note ? item.note : ''}</td>
+                </tr>
+            `;
+        });
+
+        scheduleTableBodyEl.innerHTML = html;
+    }
+
+    /**
+     * 更新即時時鐘
+     */
+    function updateClock() {
+        const now = new Date();
+        const dateString = now.toLocaleDateString('zh-TW', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' });
+        const timeString = now.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+        currentTimeEl.textContent = timeString;
+        currentDateEl.textContent = dateString;
+    }
+
+    /**
+     * 獲取當前考試科目
+     */
+    function getCurrentExamSubject() {
+        const now = new Date();
+        const currentYear = now.getFullYear();
+        const currentMonth = now.getMonth(); // 0-indexed
+        const currentDay = now.getDate();
+        const currentMinutes = now.getHours() * 60 + now.getMinutes();
+
+        // 判斷是否為考試日 (10月15日或10月16日) - 假設考試在當前年份
+        const isExamDay = (currentMonth === 9 && (currentDay === 15 || currentDay === 16));
+
+        if (!isExamDay) {
+            return {
+                status: '考試未開始',
+                subject: '10/15(三) 與 10/16(四) 為段考日',
+                color: 'bg-gray-500'
+            };
+        }
+
+        const todaySchedule = SCHEDULE_MAP.filter(item => item.dateDay === currentDay);
+
+        // 檢查是否正在考試中或休息
+        for (const item of todaySchedule) {
+            const [startHour, startMinute] = item.start.split(':').map(Number);
+            const [endHour, endMinute] = item.end.split(':').map(Number);
+            const startTimeMinutes = startHour * 60 + startMinute;
+            const endTimeMinutes = endHour * 60 + endMinute;
+
+            if (currentMinutes >= startTimeMinutes && currentMinutes < endTimeMinutes) {
+                // 正在考試或自修
+                let statusText = '正在考試中';
+                let subjectText = `一年級: ${item.g1}, 二/三年級: ${item.g23}`;
+                let colorClass = 'bg-red-700';
+
+                if (item.g1 === '自修' && item.g23 === '自修') {
+                    statusText = '自修時間';
+                    colorClass = 'bg-yellow-600';
+                }
+
+                return {
+                    status: statusText,
+                    subject: `${subjectText} (第${item.section}節, ${item.start}-${item.end})`,
+                    color: colorClass
+                };
+            }
+        }
+
+        // 檢查是否在休息時間 (空檔)
+        for (let i = 0; i < todaySchedule.length; i++) {
+            const currentItem = todaySchedule[i];
+            const nextItem = todaySchedule[i + 1];
+
+            // 檢查是否在課間休息
+            if (nextItem) {
+                const [endTimeHour, endTimeMinute] = currentItem.end.split(':').map(Number);
+                const endTimeMinutes = endTimeHour * 60 + endTimeMinute;
+                const [nextStartTimeHour, nextStartTimeMinute] = nextItem.start.split(':').map(Number);
+                const nextStartTimeMinutes = nextStartTimeHour * 60 + nextStartTimeMinute;
+
+                if (currentMinutes >= endTimeMinutes && currentMinutes < nextStartTimeMinutes) {
+                    return {
+                        status: '下課休息中',
+                        subject: `下一節考試: 第${nextItem.section}節 (${nextItem.start})`,
+                        color: 'bg-green-600'
+                    };
+                }
+            }
+        }
+
+        // 特別處理午休 (11:50 到 13:25) - 在第四節與第五節之間
+        const endMorningMinutes = 11 * 60 + 50;
+        const startAfternoonMinutes = 13 * 60 + 25;
+        if (currentMinutes >= endMorningMinutes && currentMinutes < startAfternoonMinutes) {
+             return {
+                status: '午休時間',
+                subject: '請準備第 五 節考試 (13:25 開始)',
+                color: 'bg-green-700'
+            };
+        }
+
+
+        // 檢查是否已過當天所有考試時間 (16:00 結束)
+        const dayEndMinutes = 16 * 60;
+        if (currentMinutes >= dayEndMinutes) {
+            return {
+                status: '考試結束',
+                subject: `本日考試已於 ${todaySchedule[todaySchedule.length - 1].end} 結束`,
+                color: 'bg-gray-500'
+            };
+        }
+
+        // 如果在當天 00:00 到 08:20 之間
+        const dayStartMinutes = 8 * 60 + 20;
+         if (currentMinutes < dayStartMinutes) {
+            return {
+                status: '考試未開始',
+                subject: `請準備 第 一 節考試 (08:20 開始)`,
+                color: 'bg-gray-500'
+            };
+        }
+
+
+        return {
+            status: '時程異常',
+            subject: '當前時間不在已定義的時程內',
+            color: 'bg-gray-400'
+        };
+    }
+
+    /**
+     * 更新考試狀態顯示
+     */
+    function updateExamStatus() {
+        const statusData = getCurrentExamSubject();
+        
+        examStatusEl.textContent = statusData.status;
+        examSubjectEl.textContent = statusData.subject;
+        
+        // 移除所有背景色類別，然後加入新的顏色類別
+        examStatusCardEl.className = examStatusCardEl.className.split(' ').filter(c => !c.startsWith('bg-')).join(' ');
+        examStatusCardEl.classList.add('dashboard-card', 'col-span-2', 'lg:col-span-2', 'text-white', statusData.color);
+    }
+
+    /**
+     * 計算未到人數
+     */
+    function calculateAttendance() {
+        // 確保輸入值為數字，若為空則視為 0
+        const required = parseInt(requiredCountEl.value) || 0;
+        const actual = parseInt(actualCountEl.value) || 0;
+        
+        const absence = required - actual;
+        
+        absenceCountEl.textContent = Math.max(0, absence); // 未到人數不應小於 0
+
+        // 根據未到人數調整顏色
+        if (absence > 0) {
+            absenceCountEl.parentElement.classList.remove('bg-red-50', 'bg-red-100');
+            absenceCountEl.parentElement.classList.add('bg-red-200');
+        } else {
+            absenceCountEl.parentElement.classList.remove('bg-red-200');
+            absenceCountEl.parentElement.classList.add('bg-red-50');
+        }
+    }
+
+
+    // 初始化應用程式
+    window.onload = () => {
+        // 將 handleSubjectClick 和 calculateAttendance 暴露給全局範圍
+        window.handleSubjectClick = handleSubjectClick; 
+        window.calculateAttendance = calculateAttendance; 
+
+        // 渲染一次靜態內容
+        renderSubjectButtons();
+        renderScheduleTable();
+        renderScopeDetail(); // 首次載入顯示默認訊息
+
+        // 初始化考勤計算
+        calculateAttendance();
+
+        // 設置即時更新
+        updateClock();
+        updateExamStatus();
+        setInterval(updateClock, 1000); // 每秒更新時鐘
+        setInterval(updateExamStatus, 30000); // 每 30 秒更新考試狀態
+    };
+
+</script>
+
+</body>
+</html>
